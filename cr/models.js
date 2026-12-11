@@ -32,9 +32,7 @@
  * One inch is 0.0495 world units, so 0.05 is about an inch.
  */
 
-// The demo loads the original prepped models from 1333covenant.com (CORS-open).
-// Point this at your own models/ folder; anything missing falls back to procedural geometry.
-export const MODEL_DIR = 'https://1333covenant.com/changingroom/models/';
+export const MODEL_DIR = 'models/';
 
 /* One figure. The male mannequin was dropped at the owner's instruction; its
    file stays in models/ but nothing references it, and the Figure row is gone
@@ -133,38 +131,7 @@ export const PROPS = {
 
 /* Products held out of the wardrobe entirely. The urban crossbody has no
    supplied model and its procedural stand-in is not worth showing. */
-export const EXCLUDE = new Set(['urban-crossbody-bag',
-  /* NO SHORTS BLANK EXISTS. The pants spec runs waist to ankle, so anything
-     short renders as full-length trousers. Both shorts products belong here;
-     black-33-jorts was missed when kids-cotton-essential-shorts was added and
-     was rendering as long pants until Aug 17 2026. If a shorts product is ever
-     added, it goes here too until a real shorts spec exists. */
-  'kids-cotton-essential-shorts',
-  'black-33-jorts',
-  /* Aug 16 2026, owner's call: the TOP slot shows t-shirts, jerseys and
-     hoodies only. THESE ARE ALL STILL SOLD IN THE SHOP - the Changing Room is
-     a limited preview, not a mirror of the catalog, so holding an item out
-     here must never mean removing it from shop.html or the feeds. Note several
-     are typed 'tee' in wardrobe.js because makewardrobe's classifier buckets
-     any upper-body blank that way; the name is what actually distinguishes
-     them. Raw Edge Hoody is deliberately NOT here - it is a hoody, so it
-     qualifies. */
-  'off-shoulder-sports-crop',
-  'jester-girl-tank-top',
-  'ice-cream-polo',
-  'preppy-polo',
-  'lace-paneling-shirt',
-  'mock-neck-crewneck',
-  '333-button-up',
-  'bodycon-cotton-tee',
-  'camo-off-shoulder',
-  'denim-jacket',
-  'off-the-shoulder-tee',
-  'snow-washed-kids-tank',
-  'angel-tank',
-  'embroidered-logo-ringer-tee',
-  'jesus-tank',
-  'rhythm-dress-shirt']);
+export const EXCLUDE = new Set();
 
 /* One shirt and one pair of pants were supplied. The shirt stands in for every
    upper-body blank; the silhouettes differ, so this is a placeholder until
@@ -257,24 +224,7 @@ export const GARMENTS = {
  *
  * `repeat` is tiles across the shell's HEIGHT. 3 puts the pattern on at about
  * the scale it reads at in the product photos; raising it shrinks the camo. */
-export const PATTERNS = {
-  'camo-cotton-pants': {
-    repeat: 3,
-    colours: {
-      'Dark Forest': 'https://1333covenant.com/changingroom/patterns/dark-forest.jpg',
-      'Digigreen':   'https://1333covenant.com/changingroom/patterns/digigreen.jpg',
-      'Yukon':       'https://1333covenant.com/changingroom/patterns/yukon.jpg'
-    }
-  },
-  'camo-cotton-joggers': {
-    repeat: 3,
-    colours: {
-      'Dark Forest': 'https://1333covenant.com/changingroom/patterns/dark-forest.jpg',
-      'Digigreen':   'https://1333covenant.com/changingroom/patterns/digigreen.jpg',
-      'Yukon':       'https://1333covenant.com/changingroom/patterns/yukon.jpg'
-    }
-  }
-};
+export const PATTERNS = {};
 
 /** The tileable swatch for a design + colourway, or null if there is none. */
 export function patternFor(design, colour) {
@@ -346,3 +296,8 @@ export function mannequinUrl(which) {
   const e = MANNEQUINS[which || DEFAULT_MANNEQUIN];
   return e ? MODEL_DIR + e.file : null;
 }
+
+/* 1333 SI package: the supplied model files do not ship (their source and terms are not recorded),
+   so every blank uses its procedural builder: absence of an entry routes there. */
+Object.keys(GARMENTS).forEach((k) => { delete GARMENTS[k]; });
+Object.keys(PROPS).forEach((k) => { delete PROPS[k]; });

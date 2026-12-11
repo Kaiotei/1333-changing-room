@@ -1,41 +1,39 @@
-# Changing Room
+# 3D Changing Room
 
-A 3D dress-up viewer. A faceless figure wears garments that are built as real geometry from flat product photos.
+Shoppers dress a 3D figure in your real clothing before they buy.
 
-**Live demo:** https://kaiotei.github.io/1333-changing-room/
+Part of the [1333 TD&R](https://1333covenant.com/tdr/) app collection from 13 &lt;33 Covenant. Free and open source.
 
-Built by [Kaiotei](https://github.com/Kaiotei) for [13 <33 Covenant](https://1333covenant.com) and released as one of its open-source apps.
+**[Download the latest version (.zip)](https://github.com/Kaiotei/1333-changing-room/releases/latest/download/1333-changing-room.zip)** | [Live demo](https://1333covenant.com/changingroom/)
 
-## Features
+## What it does
 
-- Garments are generated meshes (tees, crops, tanks, hoodies, jerseys, dresses, pants, button-ups), not photos on planes.
-- The print is lifted off a flat-lay product photo and projected onto the garment.
-- Hats, shoes and bags load optional `.glb` models and fall back to procedural stand-ins.
-- Sizes and colourways per product, full outfits across slots.
+- Builds each garment in 3D from your own product list and photos.
+- Shoppers mix pieces into an outfit, save a photo of it, and buy each piece through your own checkout.
+- Your sizes and colours on every piece.
 
-## Run it
+## What you set up
 
-```sh
-python -m http.server 8000
-# then open http://localhost:8000/
-```
-It uses ES modules, so it has to be served; opening the file directly will not work.
+- Your products: names, prices, sizes and colours
+- A front photo of each piece
+- A Buy link for each piece: a Stripe Payment Link or its page in your shop
 
-## Make it yours
+## Where it runs
 
-- **`wardrobe.js`** is the catalogue: `window.WARDROBE` (one record per product: `id`, `name`, `slot`, `type`, `img`, `gallery`, `price`) and `window.SHOP_MAPS` (colours and sizes per design). The demo holds 13 pieces from the 13 <33 Covenant shop, loaded from 1333covenant.com.
-- **`cr/models.js`** sets `MODEL_DIR`, where optional prop models are read from. The demo points it at the originals on 1333covenant.com.
-- **`cr/specs.js`** maps product names to garment types; hand-tuned fit goes in `SPEC_OVERRIDES`.
-- **Shop hooks:** the Add to cart / Card / Crypto buttons are hidden in this demo. To use them, remove the `<style>` line that hides them in `index.html`, give records `card` / `crypto` URLs, and expose `window.Cart.addItem({ name, price, size, color, image })`.
+- **Web**: Upload the folder to any static host and it runs at your own web address.
 
-Product photos and models are not in this repo; the demo reads them from the live site.
+## Get started
 
-**Stack:** three.js r185, vanilla JS modules, no build step.
+1. Download the zip and unzip it.
+2. Open `START-HERE.html` in your browser and follow the steps.
+3. Put the folder on any static host (Neocities, GitHub Pages, Netlify and so on).
+
+Rather not do it yourself? [Request setup](https://1333covenant.com/tdr/#app-changingroom) and we will set it up for you.
+
+## Privacy
+
+**Public by design.** This app shows what you choose to publish. Nothing private is stored in it.
 
 ## License
 
-[AGPL-3.0](LICENSE). You can use, change and build on this. If you run a modified version for others over a network, you must share its source under the same license. Keep the credit to 13 <33 Covenant.
-
-## More from 13 <33 Covenant
-
-[1333-island-world](https://github.com/Kaiotei/1333-island-world) · [1333-whole-armor](https://github.com/Kaiotei/1333-whole-armor) · [1333-globe](https://github.com/Kaiotei/1333-globe) · [1333-jacobs-ladder](https://github.com/Kaiotei/1333-jacobs-ladder) · [1333-angelhub](https://github.com/Kaiotei/1333-angelhub) · [1333-bible-study](https://github.com/Kaiotei/1333-bible-study) · [1333-moon-calendar](https://github.com/Kaiotei/1333-moon-calendar) · [1333-guestbook](https://github.com/Kaiotei/1333-guestbook) · [1333-chat-widget](https://github.com/Kaiotei/1333-chat-widget) · [1333-contrast-check](https://github.com/Kaiotei/1333-contrast-check)
+Code: MIT, see `LICENSE`. Images and artwork: all rights reserved, see `ASSETS-LICENSE.txt`. Third-party parts: see `THIRD-PARTY.txt`.

@@ -123,36 +123,50 @@ export function makeFabricMaterial(spec, map) {
    background a black shadow is simply invisible, so the studio gets a floor:
    a soft radial pool, slightly lifted off the background, fading out well
    before the edges so it never reads as a hard disc. */
+/* CYCLORAMA, Oct 15 2026, owner's pick: a round infinity cove, the photo-studio
+   sweep revolved so it works from any orbit angle. Flat floor to FLOOR_R, a
+   quarter-circle cove of radius COVE_R, then a wall to WALL_H. The wall sits
+   past the camera's maxDistance (10), so the camera is always inside it.
+   The old radial floor pool is kept as the floor's vertex-colour gradient, so
+   the figure stands in the same light; the wall darkens upward to --ink. */
+export const CYC = { FLOOR_R: 9, COVE_R: 3.4, WALL_H: 18 };
+
+/* Height of the cyclorama surface at a radius, for placing things on it. */
+export function cycHeight(r) {
+  const { FLOOR_R, COVE_R } = CYC;
+  if (r <= FLOOR_R) return 0;
+  const t = Math.min(r - FLOOR_R, COVE_R);
+  return COVE_R - Math.sqrt(COVE_R * COVE_R - t * t);
+}
+
 export function buildFloor() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
-  const g = x.createRadialGradient(128, 128, 8, 128, 128, 128);
-  g.addColorStop(0.00, '#3a3a40');
-  g.addColorStop(0.45, '#23232a');
-  g.addColorStop(0.78, '#131317');
-  g.addColorStop(1.00, '#0d0d0e');
-  x.fillStyle = g;
-  x.fillRect(0, 0, 256, 256);
+  const { FLOOR_R, COVE_R, WALL_H } = CYC;
+  const prof = [];   /* [radius, height, hex] from the centre outwards */
+  const floorStops = [[0, '#3a3a40'], [1, '#34343a'], [2, '#26262c'], [3, '#1f1f25'],
+    [4.5, '#1a1a1f'], [6, '#17171b'], [7.5, '#151519'], [FLOOR_R, '#141418']];
+  floorStops.forEach(([r, hex]) => prof.push([r, 0, hex]));
+  const COVE_N = 20;
+  const cove = new THREE.Color(), a0 = new THREE.Color('#141418'), a1 = new THREE.Color('#18181d');
+  for (let i = 1; i <= COVE_N; i++) {
+    const a = (i / COVE_N) * Math.PI / 2;
+    cove.lerpColors(a0, a1, Math.sin(a * 2) * 0.5 + i / COVE_N * 0.5);
+    prof.push([FLOOR_R + Math.sin(a) * COVE_R, COVE_R - Math.cos(a) * COVE_R, '#' + cove.getHexString()]);
+  }
+  prof.push([FLOOR_R + COVE_R, 7, '#121215'], [FLOOR_R + COVE_R, WALL_H, '#0d0d0e']);
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.LatheGeometry(prof.map((p) => new THREE.Vector2(p[0], p[1])), 128);
+  const cols = [], c = new THREE.Color();
+  const n = prof.length;
+  for (let k = 0; k < geo.attributes.position.count; k++) {
+    c.set(prof[k % n][2]);   /* Color.set linearises, as vertex colours expect */
+    cols.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
 
-  /* The plane has to be big enough that its far edge is never in frame - a
-     9-unit floor reads as a horizon line across the middle of the stage. Keep
-     the pool small by repeating the gradient and clamping, so everything past
-     it is background colour and the floor has no visible edge at all. */
-  const SPAN = 44, POOL = 9;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(SPAN / POOL, SPAN / POOL);
-  tex.offset.set(-(SPAN / POOL - 1) / 2, -(SPAN / POOL - 1) / 2);
-
-  const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(SPAN, SPAN).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({
-      map: tex, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.18
-    })
-  );
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.94, metalness: 0.0, envMapIntensity: 0.18,
+    side: THREE.DoubleSide, dithering: true
+  }));
   mesh.receiveShadow = true;
   return mesh;
 }

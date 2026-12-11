@@ -1,36 +1,28 @@
 <!DOCTYPE html>
 <!--
-  CHANGING ROOM - 3D dress-up, from the 13 <33 Covenant shop.
+  CHANGING ROOM - 3D dress-up for your shop. A 1333 SI package.
 
-  SERVE IT, do not open the file directly. This page uses ES modules, which
-  browsers refuse to load over file://:
-      python -m http.server 8000
-      http://localhost:8000/
+  SERVE IT, do not open the file directly: ES modules do not load over file://.
+      python -m http.server 8000      then open http://localhost:8000/
 
-  Deliberately not styled like the AngelGotchi Builder. No grain, no scanlines,
-  no pixelation. Dark product studio, editorial type, one accent colour.
-
-  Garments are real generated geometry, not photos on planes. See cr/garment.js
-  for why the topology never cuts a hole, and cr/prints.js for how the graphic
-  is lifted off a flat-lay photograph.
-
-  Files: cr/*.js (app), wardrobe.js (the catalogue: a 13-piece demo here),
-  models/*.glb (optional prop upgrades, loaded from MODEL_DIR in cr/models.js;
-  procedural fallbacks ship for all of them).
+  Products come from config.js (make it with setup.html) and photos in products/.
+  Garments are generated geometry, not photos on planes: the print is lifted off each product photo.
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Changing Room</title>
-<meta name="description" content="A 3D dress-up viewer: a faceless figure wearing garments built procedurally from flat product images, with sizes and colourways.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d0d0e'/%3E%3Ctext y='24' x='16' text-anchor='middle' font-size='22' fill='%23c8ff2f'%3E%E2%9C%9F%3C/text%3E%3C/svg%3E">
+<meta name="description" content="Dress a 3D figure in the collection. Try on every shirt, hat and dress and build a full outfit.">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-bPDvsp4A84J+4dd+zb0L/ykbwZ29N9RDAL87GRN7/EY=' 'wasm-unsafe-eval' https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://unpkg.com ipc: http://ipc.localhost; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://unpkg.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..800&family=JetBrains+Mono:wght@300;400;500&display=swap" rel="stylesheet">
-<!-- Shop hooks are off in this demo; see README.md to wire a cart. -->
-<style>#btnAdd, #btnWearAll, #btnCart, #btnCard, #btnCrypto { display: none !important; }</style>
 <style>
   :root{
     --ink:#0d0d0e;
@@ -39,8 +31,19 @@
     --bone:#e8e4dc;
     --ash:#8a867e;
     --acid:#c8ff2f;
+    /* --mute: secondary small text ON GLASS. --ash measures 3.13 there (fails);
+       this is 5.44 against the filtered backdrop (contrast-check.py, white x .45). */
+    --mute:#b8b3aa;
+    --panel:rgba(23,23,26,.62);
+    --edge:rgba(232,228,220,.16);
+    --edge-hi:rgba(232,228,220,.5);
+    --chamfer:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+    --ch-s:polygon(6px 0,100% 0,100% calc(100% - 6px),calc(100% - 6px) 100%,0 100%,0 6px);
     --disp:'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
     --mono:'JetBrains Mono', ui-monospace, monospace;
+  }
+  @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+    :root{ --panel:rgba(23,23,26,.93); }
   }
   *{ box-sizing:border-box; margin:0; padding:0; }
   html,body{ height:100%; }
@@ -60,152 +63,216 @@
   }
   button,select,a{ font-family:inherit; color:inherit; }
   button{ background:none; border:0; cursor:pointer; }
+  svg.ic{ width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* ---------- HUD, Oct 15 2026 (hud-containers skill) ----------
+     The scene fills the page; every panel floats over it as frosted, chamfered
+     glass. #app is a pointer-transparent grid so a drag on an empty cell still
+     reaches the canvas. cr/main.js frameView() reads the panel rects and offsets
+     the camera so the figure centres in the visible gap. */
+  #stage{ position:fixed; inset:0; z-index:0; }
+  #gl{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
+  #gl:active{ cursor:grabbing; }
+  #leader{ position:fixed; inset:0; width:100%; height:100%; z-index:1; pointer-events:none; }
+  #leader polyline{ fill:none; stroke:var(--acid); stroke-width:1; opacity:.75; }
 
   #app{
-    display:grid; height:100dvh;
-    grid-template-columns:250px minmax(0,1fr) 320px;
+    position:fixed; inset:0; z-index:2; pointer-events:none;
+    display:grid; gap:12px; padding:12px;
+    grid-template-columns:236px minmax(0,1fr) 312px;
     grid-template-rows:auto minmax(0,1fr) auto;
-    grid-template-areas:"head head head" "rail stage rec" "foot foot foot";
+    grid-template-areas:"head head head" "rail . rec" "foot foot foot";
+  }
+  #app > *{ pointer-events:auto; }
+
+  .pl{ position:relative; isolation:isolate; }
+  .pl::before{
+    content:''; position:absolute; inset:0; z-index:-2; pointer-events:none;
+    background:var(--edge); clip-path:var(--chamfer);
+  }
+  .pl::after{
+    content:''; position:absolute; inset:1px; z-index:-1; pointer-events:none;
+    clip-path:var(--chamfer); background:var(--panel);
+    -webkit-backdrop-filter:blur(14px) saturate(1.15) brightness(.45);
+            backdrop-filter:blur(14px) saturate(1.15) brightness(.45);
+  }
+  /* threshold flash: the edge lights once, then settles */
+  .pl.flash::before{ animation:edge .65s ease-out; }
+  @keyframes edge{ 0%,35%{ background:var(--acid); } 100%{ background:var(--edge); } }
+
+  /* ---------- icon buttons ---------- */
+  .ib{
+    position:relative; flex:none; width:34px; height:34px;
+    display:inline-flex; align-items:center; justify-content:center;
+    color:var(--bone); background:rgba(13,13,14,.35);
+    border:1px solid var(--edge); clip-path:var(--ch-s);
+    transition:border-color .12s, color .12s, transform .12s, background .12s;
+  }
+  .ib:hover{ border-color:var(--edge-hi); }
+  .ib:active{ transform:scale(.94); color:var(--acid); border-color:var(--acid); }
+  .ib.on{ color:var(--acid); border-color:var(--acid); }
+  .ib.primary{ background:var(--acid); color:var(--ink); border-color:var(--acid); }
+  .ib.armed{ color:#ffa08c; border-color:#ff4a32; background:rgba(255,74,50,.14); }
+  #btnCart .cart-badge{
+    position:absolute; top:2px; right:2px; min-width:13px; height:13px; padding:0 3px;
+    background:var(--acid); color:var(--ink); font-family:var(--mono); font-size:8px; border-radius:0;
   }
 
   /* ---------- head ---------- */
   #head{
-    grid-area:head; display:flex; align-items:baseline; gap:22px;
-    padding:20px 26px 16px; border-bottom:1px solid var(--line);
+    grid-area:head; display:flex; align-items:center; gap:18px; min-width:0;
+    padding:8px 12px 8px 20px;
   }
-  #head h1{
-    font-size:19px; font-weight:700; letter-spacing:-0.02em;
-  }
+  #head h1{ font-size:18px; font-weight:700; letter-spacing:-0.02em; line-height:1.3; white-space:nowrap; }
   #head .back{
-    font-family:var(--mono); font-size:10px; letter-spacing:.14em;
-    text-transform:uppercase; color:var(--ash); text-decoration:none;
+    font-family:var(--mono); font-size:10px; letter-spacing:.14em; white-space:nowrap;
+    text-transform:uppercase; color:var(--mute); text-decoration:none;
   }
   #head .back:hover{ color:var(--acid); }
   #head .spacer{ flex:1; }
-  #head .tot{ font-family:var(--mono); font-size:11px; letter-spacing:.1em; color:var(--ash); }
+  #head .tot{ font-family:var(--mono); font-size:11px; letter-spacing:.1em; color:var(--mute); white-space:nowrap; }
   #head .tot b{ color:var(--acid); font-weight:500; }
+  #viewTools{ display:flex; gap:6px; }
 
   /* ---------- rail ---------- */
-  #rail{
-    grid-area:rail; border-right:1px solid var(--line);
-    padding:18px 0; overflow-y:auto;
+  #rail{ grid-area:rail; align-self:start; padding:10px 0; min-width:0; max-height:100%; overflow-y:auto; }
+  .rail-in{ position:relative; }
+  .rail-bar{
+    position:absolute; left:0; width:2px; top:var(--bt,0); height:var(--bh,0);
+    background:var(--acid); transition:top .22s ease, height .22s ease, left .22s ease, width .22s ease;
   }
   .slot{
     display:block; width:100%; text-align:left;
-    padding:11px 26px; border-left:2px solid transparent;
-    transition:background .14s, border-color .14s;
+    padding:9px 20px; transition:background .14s;
   }
-  .slot:hover{ background:var(--carbon); }
-  .slot.on{ border-left-color:var(--acid); background:var(--carbon); }
+  .slot:hover{ background:rgba(232,228,220,.06); }
   .slot-k{
-    display:block; font-family:var(--mono); font-size:10px;
-    letter-spacing:.16em; text-transform:uppercase; color:var(--ash);
+    display:block; font-family:var(--mono); font-size:10px; line-height:1.3;
+    letter-spacing:.16em; text-transform:uppercase; color:var(--mute);
   }
   .slot.on .slot-k{ color:var(--acid); }
   .slot-v{
-    display:block; font-size:13px; margin-top:3px; color:var(--ash);
+    display:block; font-size:13px; line-height:1.3; margin-top:2px; color:var(--mute);
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   .slot.filled .slot-v{ color:var(--bone); }
 
-  /* ---------- stage ---------- */
-  #stage{ grid-area:stage; position:relative; min-height:0; }
-  #gl{ position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; }
-  #gl:active{ cursor:grabbing; }
-  .nav{
-    position:absolute; top:50%; transform:translateY(-50%); z-index:4;
-    width:40px; height:40px; border:1px solid var(--line); border-radius:50%;
-    color:var(--ash); font-size:15px; line-height:1;
-    display:flex; align-items:center; justify-content:center;
-    transition:border-color .14s, color .14s;
-  }
-  .nav:hover{ border-color:var(--acid); color:var(--acid); }
-  #prev{ left:20px; } #next{ right:20px; }
-  #counter{
-    position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
-    font-family:var(--mono); font-size:10px; letter-spacing:.18em; color:var(--ash);
-  }
-  #slotLabel{
-    position:absolute; left:24px; top:20px;
-    font-family:var(--mono); font-size:10px; letter-spacing:.18em;
-    text-transform:uppercase; color:var(--ash);
-  }
+  /* ---------- stage overlays ---------- */
   #hint{
-    position:absolute; right:24px; top:20px;
-    font-family:var(--mono); font-size:9px; letter-spacing:.12em; color:#5a5850;
+    position:absolute; left:50%; bottom:96px; transform:translateX(-50%); white-space:nowrap;
+    font-family:var(--mono); font-size:10px; letter-spacing:.12em; color:var(--mute);
+    text-shadow:0 0 6px var(--ink), 0 0 2px var(--ink);
   }
+  /* on-model markers, see updateMarks() in cr/main.js. Positioned with the
+     `translate` property; nothing animates forever. */
+  #marks{ position:absolute; inset:0; z-index:3; pointer-events:none; overflow:hidden; }
+  .wl{
+    position:absolute; left:0; top:0; pointer-events:auto; cursor:pointer;
+    padding:6px; display:flex; align-items:center; gap:7px;
+  }
+  .wl::before{
+    content:''; flex:none; width:9px; height:9px; transform:rotate(45deg);
+    background:var(--acid); box-shadow:0 0 0 1px var(--ink);
+  }
+  .wl.cur::before{ outline:1px solid var(--bone); outline-offset:2px; }
+  .wl b{
+    display:none; font-family:var(--mono); font-size:10px; font-weight:500; line-height:1.3;
+    letter-spacing:.06em; white-space:nowrap; color:var(--ink); background:var(--bone);
+    padding:3px 7px;
+  }
+  .wl.open b, body.labels-on .wl b{ display:block; }
 
-  /* ---------- record ---------- */
+  /* ---------- record panel: header / body / footer ---------- */
   #rec{
-    grid-area:rec; border-left:1px solid var(--line);
-    padding:22px 26px; overflow-y:auto;
-    display:flex; flex-direction:column; gap:18px;
+    grid-area:rec; align-self:start; max-height:100%; min-height:0; min-width:0;
+    display:flex; flex-direction:column;
   }
-  #recName{ font-size:24px; font-weight:600; line-height:1.15; letter-spacing:-0.02em; }
+  .ph{ display:flex; align-items:flex-start; gap:10px; padding:16px 12px 12px 20px; }
+  .ph-t{ flex:1; min-width:0; }
+  #rec.min .ph-t{ cursor:pointer; }
+  .eyebrow{
+    font-family:var(--mono); font-size:10px; letter-spacing:.18em; line-height:1.3;
+    text-transform:uppercase; color:var(--acid); margin-bottom:4px;
+  }
+  #recName{ font-size:22px; font-weight:600; line-height:1.3; letter-spacing:-0.02em; overflow-wrap:anywhere; }
+  .pb{
+    flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+    padding:0 20px 14px; display:flex; flex-direction:column; gap:14px;
+  }
+  #rec.min .pb{ display:none; }
+  .pf{
+    display:flex; align-items:center; gap:8px;
+    padding:10px 12px; border-top:1px solid var(--edge);
+  }
+  .pf .spacer{ flex:1; }
+  #counter{
+    min-width:58px; text-align:center; white-space:nowrap;
+    font-family:var(--mono); font-size:11px; letter-spacing:.14em; color:var(--bone);
+  }
+  /* card open: one clip reveal, restarted on product change (main.js) */
+  .in{ animation:in .24s ease-out; }
+  @keyframes in{ from{ clip-path:inset(0 0 100% 0); opacity:.3; } }
+
   .priceline{ display:flex; align-items:baseline; gap:6px; }
-  .priceline .cur{ font-family:var(--mono); font-size:12px; color:var(--ash); }
-  #recPrice{ font-family:var(--mono); font-size:26px; color:var(--acid); font-weight:500; }
-  #recMeta{ font-family:var(--mono); font-size:9px; letter-spacing:.08em; color:#5a5850; word-break:break-all; }
+  .priceline .cur{ font-family:var(--mono); font-size:12px; color:var(--mute); }
+  #recPrice{ font-family:var(--mono); font-size:24px; line-height:1.3; color:var(--acid); font-weight:500; }
+  #recMeta{ font-family:var(--mono); font-size:10px; letter-spacing:.06em; line-height:1.3; color:var(--mute); overflow-wrap:anywhere; }
   .lbl{
-    font-family:var(--mono); font-size:9px; letter-spacing:.18em;
-    text-transform:uppercase; color:var(--ash); margin-bottom:8px;
+    font-family:var(--mono); font-size:10px; letter-spacing:.18em; line-height:1.3;
+    text-transform:uppercase; color:var(--mute); margin-bottom:8px;
   }
-  .row{ border-top:1px solid var(--line); padding-top:16px; }
+  .row{ border-top:1px solid var(--edge); padding-top:14px; }
   #swatches{ display:flex; flex-wrap:wrap; gap:6px; }
   #bodyPick{ display:flex; gap:6px; }
   #bodyPick .sw{ flex:1; text-align:center; }
   #bodyPick.busy{ opacity:.5; pointer-events:none; }
   .sw{
-    font-family:var(--mono); font-size:10px; letter-spacing:.04em;
-    padding:5px 9px; border:1px solid var(--line); color:var(--ash);
-    transition:border-color .14s, color .14s;
+    font-family:var(--mono); font-size:10px; letter-spacing:.04em; line-height:1.3;
+    padding:5px 9px; border:1px solid var(--edge); color:var(--bone);
+    background:rgba(13,13,14,.35); transition:border-color .14s, color .14s;
   }
-  .sw:hover{ border-color:var(--ash); color:var(--bone); }
+  .sw:hover{ border-color:var(--edge-hi); }
   .sw.on{ border-color:var(--acid); color:var(--acid); }
   #sizeSel{
-    width:100%; background:var(--carbon); border:1px solid var(--line);
+    width:100%; background:rgba(13,13,14,.6); border:1px solid var(--edge);
     color:var(--bone); font-family:var(--mono); font-size:11px; padding:9px 10px;
   }
+  #sizeSel option{ background:var(--carbon); color:var(--bone); }
   #sizeSel.need{ border-color:var(--acid); }
   /* colour is required the same way a size is - see colourMissing() in main.js */
   #swatches.need .sw{ border-color:var(--acid); }
   .btn{
     display:block; width:100%; text-align:center; text-decoration:none;
-    font-family:var(--mono); font-size:10px; letter-spacing:.14em;
-    text-transform:uppercase; padding:11px; border:1px solid var(--line);
-    color:var(--bone); transition:border-color .14s, color .14s, background .14s;
+    font-family:var(--mono); font-size:10px; letter-spacing:.14em; line-height:1.3;
+    text-transform:uppercase; padding:11px; border:1px solid var(--edge);
+    color:var(--bone); background:rgba(13,13,14,.35); clip-path:var(--ch-s);
+    transition:border-color .14s, color .14s, background .14s, transform .12s;
   }
-  .btn:hover{ border-color:var(--bone); }
-  .btn.primary{ background:var(--acid); color:#0d0d0e; border-color:var(--acid); font-weight:500; }
+  .btn:hover{ border-color:var(--edge-hi); }
+  .btn:active{ transform:scale(.98); }
+  .btn.primary{ background:var(--acid); color:var(--ink); border-color:var(--acid); font-weight:500; }
   .btn.primary:hover{ filter:brightness(1.08); }
-  .btn.ghost{ color:var(--ash); }
   .btnrow{ display:flex; gap:8px; }
   .btnrow .btn{ flex:1; }
   #actions{ display:flex; flex-direction:column; gap:8px; }
 
   /* ---------- foot ---------- */
-  #foot{
-    grid-area:foot; display:flex; align-items:center; gap:4px;
-    padding:12px 26px; border-top:1px solid var(--line);
-  }
-  .fbtn{
-    font-family:var(--mono); font-size:10px; letter-spacing:.14em;
-    text-transform:uppercase; color:var(--ash); padding:8px 12px;
-    transition:color .14s;
-  }
-  .fbtn:hover{ color:var(--acid); }
-  /* The one action in the footer that is a real conversion step, so it reads as
-     a button rather than another quiet text link like Reset/Random/Photo. */
-  .fbtn.cta{
-    background:var(--acid); color:#0d0d0e; font-weight:600;
-    padding:10px 18px; border-radius:2px;
-  }
-  .fbtn.cta:hover{ color:#0d0d0e; filter:brightness(1.12); }
+  #foot{ grid-area:foot; display:flex; align-items:center; gap:6px; padding:8px 10px; min-width:0; }
   #foot .spacer{ flex:1; }
+  /* The one action in the footer that is a real conversion step, so it stays a
+     text button rather than another icon. */
+  .cta{
+    height:34px; padding:0 18px; white-space:nowrap;
+    font-family:var(--mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase;
+    background:var(--acid); color:var(--ink); font-weight:600; clip-path:var(--ch-s);
+    transition:filter .12s, transform .12s;
+  }
+  .cta:hover{ filter:brightness(1.12); }
+  .cta:active{ transform:scale(.97); }
 
   #toast{
     position:fixed; left:50%; bottom:74px; transform:translate(-50%, 10px);
-    background:var(--acid); color:#0d0d0e; font-family:var(--mono);
+    background:var(--acid); color:var(--ink); font-family:var(--mono);
     font-size:11px; letter-spacing:.06em; padding:10px 18px;
     opacity:0; pointer-events:none; transition:opacity .2s, transform .2s; z-index:60;
   }
@@ -214,89 +281,171 @@
   [hidden]{ display:none !important; }
 
   @media (max-width:1180px){
-    #app{ grid-template-columns:210px minmax(0,1fr) 280px; }
+    #app{ grid-template-columns:200px minmax(0,1fr) 280px; }
   }
-  @media (max-width:900px){
-    body{ overflow:auto; }
+
+  /* ---------- phone / narrow portrait: rail strip on top, record as a sheet ---------- */
+  @media (max-aspect-ratio:1/1), (max-width:760px){
     #app{
-      height:auto; min-height:100dvh;
-      grid-template-columns:1fr;
-      grid-template-rows:auto auto auto auto auto;
-      grid-template-areas:"head" "stage" "rail" "rec" "foot";
+      gap:8px; padding:8px;
+      grid-template-columns:minmax(0,1fr);
+      grid-template-rows:auto auto minmax(0,1fr) auto auto;
+      grid-template-areas:"head" "rail" "." "rec" "foot";
     }
-    #stage{ height:74vw; min-height:340px; }
-    #rail{ border-right:0; border-bottom:1px solid var(--line); display:flex; overflow-x:auto; padding:0; }
-    .slot{ flex:0 0 auto; width:auto; border-left:0; border-bottom:2px solid transparent; padding:12px 18px; }
-    .slot.on{ border-left:0; border-bottom-color:var(--acid); }
-    #rec{ border-left:0; }
-    #foot{ flex-wrap:wrap; }
+    #head{ gap:10px; padding:6px 6px 6px 14px; }
+    #head h1{ font-size:15px; }
+    #head .back span{ display:none; }
+    #rail{ padding:0; overflow:visible; }
+    .rail-in{ display:flex; overflow-x:auto; scrollbar-width:none; }
+    .rail-in::-webkit-scrollbar{ display:none; }
+    .rail-bar{ top:auto; bottom:0; height:2px; left:var(--bl,0); width:var(--bw,0); }
+    .slot{ flex:0 0 auto; width:auto; padding:9px 14px; }
+    .slot-v{ max-width:120px; }
+    #rec{ align-self:end; max-height:min(46dvh, 420px); }
+    .ph{ padding:12px 10px 8px 16px; }
+    #recName{ font-size:17px; }
+    .pb{ padding:0 16px 12px; gap:12px; }
+    #hint{ display:none; }
+    #toast{ bottom:auto; top:110px; }
+  }
+  @media (max-width:420px){
+    #head .tot #totalCount{ display:none; }
+    #foot{ gap:4px; padding:6px; }
+    .cta{ padding:0 10px; }
+  }
+
+  /* ---------- phone landscape: its own block, not a shrunk desktop ---------- */
+  @media (orientation:landscape) and (max-height:520px){
+    #app{
+      gap:6px; padding:6px;
+      grid-template-columns:168px minmax(0,1fr) 250px;
+      grid-template-rows:auto minmax(0,1fr) auto;
+      grid-template-areas:"head head head" "rail . rec" "foot foot foot";
+    }
+    #head{ padding:4px 6px 4px 14px; }
+    #head h1{ font-size:14px; }
+    #head .back span{ display:inline; }
+    #rail{ align-self:stretch; padding:4px 0; overflow-y:auto; }
+    .rail-in{ display:block; overflow:visible; }
+    .rail-bar{ left:0; width:2px; top:var(--bt,0); height:var(--bh,0); bottom:auto; }
+    .slot{ width:100%; padding:5px 14px; }
+    .slot-v{ font-size:11px; max-width:none; }
+    #rec{ align-self:start; max-height:100%; }
+    .ph{ padding:8px 8px 6px 14px; }
+    #recName{ font-size:15px; }
+    .pb{ padding:0 14px 8px; gap:10px; }
+    #recPrice{ font-size:18px; }
+    .pf{ padding:5px 8px; }
+    #foot{ padding:4px 8px; }
+    #hint{ display:none; }
+    #toast{ bottom:56px; top:auto; }
+  }
+
+  @media (prefers-reduced-motion:reduce){
+    *, *::before, *::after{ animation:none !important; transition:none !important; }
   }
 </style>
 </head>
 <body>
 
+<svg hidden aria-hidden="true">
+  <symbol id="i-min" viewBox="0 0 20 20"><path d="M5 10h10"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M5 10h10M10 5v10"/></symbol>
+  <symbol id="i-cl" viewBox="0 0 20 20"><path d="M12.5 4.5 7 10l5.5 5.5"/></symbol>
+  <symbol id="i-cr" viewBox="0 0 20 20"><path d="M7.5 4.5 13 10l-5.5 5.5"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 20 20"><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4"/><path d="M4 3v3.5h3.5"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 20 20"><path d="M3 6h3l8 8h3M3 14h3l8-8h3M15 4l2 2-2 2M15 12l2 2-2 2"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 20 20"><path d="M3 6.5h14v9.5H3z"/><circle cx="10" cy="11.2" r="2.8"/><path d="M7 6.5 8.5 4h3L13 6.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 20 20"><path d="M8.5 11.5l3-3"/><path d="M7 9.5 5.5 11a2.5 2.5 0 0 0 3.5 3.5l1.5-1.5"/><path d="M13 10.5 14.5 9A2.5 2.5 0 0 0 11 5.5L9.5 7"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 20 20"><path d="M3 4h2l1.6 8.5h8.4L17 7H6"/><circle cx="8" cy="15.5" r="1.2"/><circle cx="14" cy="15.5" r="1.2"/></symbol>
+  <symbol id="i-rotate" viewBox="0 0 20 20"><path d="M15.5 8A6 6 0 0 0 4.6 7.5"/><path d="M4.5 4v3.5H8"/><path d="M4.5 12a6 6 0 0 0 10.9.5"/><path d="M15.5 16v-3.5H12"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 20 20"><path d="M3 3h6.5l7.5 7.5-6.5 6.5L3 9.5z"/><circle cx="6.6" cy="6.6" r="1.2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 20 20"><path d="M4 6h12M8 6V4h4v2M5.5 6l.8 10h7.4l.8-10"/></symbol>
+  <symbol id="i-check" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9"/></symbol>
+</svg>
+
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="marks"></div>
+  <div id="hint">Drag to turn, tap a piece</div>
+</div>
+
+<svg id="leader" aria-hidden="true"><polyline id="leaderLine" points=""></polyline></svg>
+
 <div id="app">
 
-  <header id="head">
-    <a class="back" href="https://1333covenant.com/changingroom/">&#8592; 13 &lt;33</a>
+  <header id="head" class="pl">
+    <a class="back" id="backLink" href="./" hidden>&#8592;<span> Shop</span></a>
     <h1>Changing Room</h1>
     <span class="spacer"></span>
+    <div id="viewTools">
+      <button class="ib" id="btnSpin" aria-pressed="false" aria-label="Spin when idle" title="Spin when idle"><svg class="ic"><use href="#i-rotate"/></svg></button>
+      <button class="ib" id="btnLabels" aria-pressed="false" aria-label="Show all labels" title="Show all labels"><svg class="ic"><use href="#i-tag"/></svg></button>
+    </div>
     <span class="tot"><span id="totalCount">0 pieces</span> &nbsp; <b id="total">0.00</b></span>
   </header>
 
-  <nav id="rail"></nav>
+  <nav id="rail" class="pl"><div class="rail-in" id="railList"><span class="rail-bar"></span></div></nav>
 
-  <div id="stage">
-    <canvas id="gl"></canvas>
-    <div id="slotLabel">Top</div>
-    <div id="hint">Drag to spin</div>
-    <button class="nav" id="prev" aria-label="Previous">&#8592;</button>
-    <button class="nav" id="next" aria-label="Next">&#8594;</button>
-    <div id="counter">0 / 0</div>
-  </div>
-
-  <aside id="rec">
-    <div>
-      <div id="recName">Nothing on</div>
-      <div class="priceline"><span class="cur">USD</span><span id="recPrice"></span></div>
-      <div id="recMeta"></div>
-    </div>
-
-    <div class="row" id="colourRow" hidden>
-      <div class="lbl">Colourway</div>
-      <div id="swatches"></div>
-    </div>
-
-    <div class="row" id="sizeRow" hidden>
-      <div class="lbl">Size</div>
-      <select id="sizeSel"></select>
-    </div>
-
-    <div class="row" id="actions" hidden>
-      <button class="btn primary" id="btnAdd">Add to cart</button>
-      <div class="btnrow">
-        <a class="btn" id="btnCard" target="_blank" rel="noopener">Card</a>
-        <a class="btn" id="btnCrypto" target="_blank" rel="noopener">Crypto</a>
+  <aside id="rec" class="pl">
+    <div class="ph">
+      <div class="ph-t" id="recHead">
+        <div class="eyebrow" id="slotLabel">Top</div>
+        <div id="recName">Nothing on</div>
       </div>
-      <button class="btn ghost" id="btnRemove">Take it off</button>
+      <button class="ib" id="btnFold" aria-expanded="true" aria-label="Collapse panel" title="Collapse panel"><svg class="ic"><use href="#i-min"/></svg></button>
+    </div>
+
+    <div class="pb" id="recBody">
+      <div>
+        <div class="priceline"><span class="cur">USD</span><span id="recPrice"></span></div>
+        <div id="recMeta"></div>
+      </div>
+
+      <div class="row" id="colourRow" hidden>
+        <div class="lbl">Colourway</div>
+        <div id="swatches"></div>
+      </div>
+
+      <div class="row" id="sizeRow" hidden>
+        <div class="lbl">Size</div>
+        <select id="sizeSel"></select>
+      </div>
+
+      <div class="row" id="actions" hidden>
+        <button class="btn primary" id="btnAdd">Add to cart</button>
+        <div class="btnrow">
+          <a class="btn" id="btnCard" target="_blank" rel="noopener">Card</a>
+          <a class="btn" id="btnCrypto" target="_blank" rel="noopener">Crypto</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="pf">
+      <button class="ib" id="prev" aria-label="Previous piece" title="Previous piece"><svg class="ic"><use href="#i-cl"/></svg></button>
+      <div id="counter">0 / 0</div>
+      <button class="ib" id="next" aria-label="Next piece" title="Next piece"><svg class="ic"><use href="#i-cr"/></svg></button>
+      <span class="spacer"></span>
+      <button class="ib" id="btnRemove" aria-label="Take it off" title="Take it off" hidden><svg class="ic"><use href="#i-trash"/></svg></button>
     </div>
   </aside>
 
-  <footer id="foot">
-    <button class="fbtn" id="btnReset">Reset</button>
-    <button class="fbtn" id="btnRandom">Random</button>
-    <button class="fbtn" id="btnPhoto">Photo</button>
-    <button class="fbtn" id="btnShare">Share</button>
+  <footer id="foot" class="pl">
+    <button class="ib" id="btnReset" aria-label="Reset outfit" title="Reset outfit"><svg class="ic"><use href="#i-reset"/></svg></button>
+    <button class="ib" id="btnRandom" aria-label="Random outfit" title="Random outfit"><svg class="ic"><use href="#i-shuffle"/></svg></button>
+    <button class="ib" id="btnPhoto" aria-label="Save photo" title="Save photo"><svg class="ic"><use href="#i-camera"/></svg></button>
+    <button class="ib" id="btnShare" aria-label="Copy share link" title="Copy share link"><svg class="ic"><use href="#i-link"/></svg></button>
     <span class="spacer"></span>
-    <button class="fbtn cta" id="btnWearAll">All outfit to cart</button>
-    <button class="fbtn" id="btnCart">Cart <span class="cart-badge"></span></button>
+    <button class="cta" id="btnWearAll" hidden>All outfit to cart</button>
+    <button class="ib" id="btnCart" hidden aria-label="Open cart" title="Open cart"><svg class="ic"><use href="#i-cart"/></svg><span class="cart-badge"></span></button>
   </footer>
 
 </div>
 
 <div id="toast"></div>
 
-<script src="wardrobe.js?v=4"></script>
+<script src="config.js?v=1"></script>
+<script src="catalog.js?v=1"></script>
 <script type="importmap">
 {
   "imports": {
@@ -305,12 +454,7 @@
   }
 }
 </script>
-<script type="module" src="./cr/main.js?v=30"></script>
-<script>
-/* iOS pinch-zoom: Safari fires these instead of standard touch events, and they
-   bypass touch-action entirely. Must be passive:false or preventDefault is a
-   no-op. Same fix as the Angelgotchi Builder. */
-["gesturestart","gesturechange","gestureend"].forEach(function(ev){document.addEventListener(ev,function(e){e.preventDefault();},{passive:false});});
-</script>
+<script type="module" src="./cr/main.js?v=1"></script>
+<script src="gestures.js?v=1"></script>
 </body>
 </html>

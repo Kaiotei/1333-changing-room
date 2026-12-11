@@ -241,6 +241,16 @@ function lathe(y0, y1, rings, segs, material, shrink) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
+  /* The seam column is duplicated (j = 0 and j = segs) so each copy only sees
+     the faces on its own side. Average the pair or smooth shading shows a line
+     down the figure. */
+  const n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let i = 0; i < rings; i++) {
+    const a = i * (segs + 1), b = a + segs;
+    v.fromBufferAttribute(n, a).add(w.fromBufferAttribute(n, b)).normalize();
+    n.setXYZ(a, v.x, v.y, v.z);
+    n.setXYZ(b, v.x, v.y, v.z);
+  }
   return new THREE.Mesh(g, material);
 }
 
@@ -264,32 +274,37 @@ function lathe(y0, y1, rings, segs, material, shrink) {
  * reads as an apparition instead of a grey ghost. Both faces are drawn, so the
  * far wall shows through the near one and the volume glows from inside.
  */
+/* Oct 15 2026, owner's pick of the three-interaction X-ray pattern: FrontSide,
+ * dim and still, base level .035 + fresnel * .42, with static soft bands.
+ * DoubleSide and a brighter base had made it read as glitchy. buildMannequin
+ * adds a depth-only twin of every part, so only the nearest surface glows and
+ * overlapping parts (shoulder caps, neck, hips) no longer add up into bright
+ * seams. */
 export function ghostMaterial(opts) {
   opts = opts || {};
   return new THREE.ShaderMaterial({
     uniforms: {
-      uCore:    { value: new THREE.Color(opts.core || 0xdfe6ea) },
-      uRim:     { value: new THREE.Color(opts.rim || 0xffffff) },
-      uOpacity: { value: opts.opacity == null ? 0.34 : opts.opacity }
+      uCore: { value: new THREE.Color(opts.core || 0xdfe6ea) },
+      uRim:  { value: new THREE.Color(opts.rim || 0xffffff) }
     },
     vertexShader: `
       varying vec3 vN;
       varying vec3 vV;
+      varying float vY;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vN = normalize(normalMatrix * normal);
         vV = normalize(-mv.xyz);
+        vY = (modelMatrix * vec4(position, 1.0)).y;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
       uniform vec3 uCore;
       uniform vec3 uRim;
-      uniform float uOpacity;
       varying vec3 vN;
       varying vec3 vV;
+      varying float vY;
       void main() {
-        /* abs(), not the raw dot: back faces arrive with a flipped normal and
-           without it the far wall of every limb goes black. */
         float f = 1.0 - abs(dot(normalize(vN), normalize(vV)));
         float rim = pow(f, 2.2);
         vec3 c = mix(uCore, uRim, rim);
@@ -298,12 +313,14 @@ export function ghostMaterial(opts) {
            this the ghost renders noticeably darker than the colour named above.
            An approximate sRGB encode is enough for an additive glow. */
         c = pow(max(c, 0.0), vec3(0.4545));
-        gl_FragColor = vec4(c, uOpacity * (0.26 + 0.90 * rim));
+        /* static soft bands, world height, never animated */
+        float band = 0.84 + 0.16 * smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(vY * 26.0));
+        gl_FragColor = vec4(c, (0.035 + 0.42 * rim) * band);
       }`,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide
+    side: THREE.FrontSide
   });
 }
 
@@ -327,6 +344,16 @@ export function buildMannequin(opts) {
   const parts = new Map();
 
   const mat = opts.material || ghostMaterial(opts);
+  /* Depth-only twin of each part, so the ghost only lights the nearest surface.
+     It MUST draw after every garment: in the opaque pass it wrote depth before
+     the cloth and erased the cloth wherever the body sat a hair in front of it
+     (Oct 15 clipping report). Transparent + renderOrder 2 puts it after all
+     opaques and just before the ghost (renderOrder 3). The polygon offset keeps
+     the ghost's own front faces from z-fighting their twin. */
+  const depthMat = opts.material ? null : new THREE.MeshBasicMaterial({
+    colorWrite: false, transparent: true, depthWrite: true,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1
+  });
 
   /* Nothing casts or receives. A hologram that drops a solid shadow reads as a
      solid, and the contact shadow under the figure should be the CLOTHES'
@@ -335,20 +362,30 @@ export function buildMannequin(opts) {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.name = name;
+    if (depthMat) {
+      mesh.renderOrder = 3;
+      const d = new THREE.Mesh(mesh.geometry, depthMat);
+      d.renderOrder = 2;
+      d.castShadow = false;
+      d.receiveShadow = false;
+      d.name = name + '_depth';
+      mesh.add(d);
+    }
     group.add(mesh);
     parts.set(name, mesh);
     return mesh;
   }
 
-  /* Low poly throughout, and faceted on purpose: an angel built from flat
-     planes catches the rim term edge by edge and reads as something rendered
-     rather than something photographed. Segment counts here are the whole of
-     the "low poly" instruction - keep them small. */
-  const SEG = { ring: 14, limb: 7 };
+  /* SMOOTH, Oct 15 2026, at the owner's instruction, replacing the earlier
+     faceted low-poly look. Only segment counts changed; every radius, length
+     and position is untouched, because garments are cut from the same landmark
+     tables (Y, bodyRingAt, ARM) and not from this mesh. */
+  const SEG = { ring: 40, limb: 24 };
+  const ICO = 4;
 
-  /* head: a faceted ovoid, no face, no features. Icosahedron rather than a
+  /* head: a smooth ovoid, no face, no features. Icosahedron rather than a
      UV sphere so there is no pole pinch and no seam for the rim to catch on. */
-  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.168, 1), mat);
+  const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.168, ICO + 1), mat);
   head.scale.set(1.0, 1.24, 1.06);
   head.position.y = 1.40;
   add('head', head);
@@ -359,13 +396,13 @@ export function buildMannequin(opts) {
   ));
 
   /* ONE torso, hip to collar, drawn inside the shirt rather than in bands that
-     a garment used to switch off. Few rings: the superellipse profile carries
-     the shape and extra rings only cost triangles. */
-  add('torso', lathe(-0.46, Y.neckbase, 7, SEG.ring, mat, SLIM.torso));
+     a garment used to switch off. 26 rings so the superellipse profile reads
+     as a smooth curve rather than steps. */
+  add('torso', lathe(-0.46, Y.neckbase, 26, SEG.ring, mat, SLIM.torso));
 
   /* shoulder caps close the top of the torso and blend into the arms */
   [-1, 1].forEach((s) => {
-    const cap = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, 1), mat);
+    const cap = new THREE.Mesh(new THREE.IcosahedronGeometry(0.082, ICO), mat);
     cap.position.set(s * 0.262, 0.925, 0);
     cap.scale.set(1.15, 1.0, 1.0);
     add(s < 0 ? 'shoulderL' : 'shoulderR', cap);
@@ -384,7 +421,7 @@ export function buildMannequin(opts) {
     const r = (t) => ARM.radius(t) * SLIM.arm;
     add('arm' + tag + '_upper', limb(o, elbow, r(0), r(0.52), SEG.limb, mat));
     add('arm' + tag + '_fore',  limb(elbow, wrist, r(0.52), r(1), SEG.limb, mat));
-    const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.076, 1), mat);
+    const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.076, ICO), mat);
     hand.scale.set(0.8, 1.5, 0.55);
     hand.position.copy(wrist).addScaledVector(d, 0.07);
     add('hand' + tag, hand);

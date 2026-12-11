@@ -8,8 +8,8 @@
  */
 
 import * as THREE from 'three';
-import { ISLANDS } from './garment.js?v=30';
-import { INCH } from './body.js?v=30';
+import { ISLANDS } from './garment.js?v=1';
+import { INCH } from './body.js?v=1';
 
 const ATLAS = 1024;
 

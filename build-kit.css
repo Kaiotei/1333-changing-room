@@ -1,0 +1,38 @@
+/* 1333 SI build kit v1: the setup.html page for apps that publish content. */
+:root {
+  --bk-bg: #f6f3fa;
+  --bk-panel: #ffffff;
+  --bk-text: #322036;
+  --bk-mute: #5a4a5e;
+  --bk-accent: #322036;
+  --bk-accent-text: #ffffff;
+  --bk-line: rgba(50, 32, 54, 0.18);
+  --bk-err: #b3261e;
+}
+* { box-sizing: border-box; }
+body { margin: 0; padding: 0 16px; background: var(--bk-bg); color: var(--bk-text); font: 15px/1.55 'Segoe UI', Arial, sans-serif; }
+.bk-page { max-width: 760px; margin: 0 auto; padding: 36px 0 60px; }
+.bk-page > h1 { font-size: 28px; margin: 0 0 6px; }
+.bk-page > p { color: var(--bk-mute); margin: 0 0 20px; }
+.bk-section { background: var(--bk-panel); border: 1px solid var(--bk-line); border-radius: 14px; padding: 18px 20px; margin: 0 0 16px; }
+.bk-h { font-size: 18px; margin: 0 0 4px; }
+.bk-hint { color: var(--bk-mute); font-size: 13px; margin: 4px 0 8px; }
+.bk-field { margin-top: 12px; }
+.bk-label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+.bk-input { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--bk-line); background: #fff; color: var(--bk-text); font: 15px 'Segoe UI', Arial, sans-serif; }
+textarea.bk-input { resize: vertical; }
+.bk-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.bk-check input { width: 17px; height: 17px; accent-color: var(--bk-accent); }
+.bk-items { display: grid; gap: 10px; margin: 6px 0 10px; }
+.bk-item { border: 1px dashed var(--bk-line); border-radius: 12px; padding: 10px 12px; }
+.bk-item-head { display: flex; align-items: center; gap: 6px; }
+.bk-item-head strong { flex: 1; font-size: 13px; }
+.bk-mini { width: 30px; height: 28px; border-radius: 8px; border: 1px solid var(--bk-line); background: transparent; color: var(--bk-text); cursor: pointer; }
+.bk-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.bk-btn { padding: 9px 16px; border-radius: 10px; font: 600 14px 'Segoe UI', Arial, sans-serif; cursor: pointer; border: 1px solid var(--bk-line); }
+.bk-btn[hidden] { display: none; }
+.bk-main { background: var(--bk-accent); color: var(--bk-accent-text); border-color: var(--bk-accent); }
+.bk-ghost { background: transparent; color: var(--bk-text); }
+.bk-err { min-height: 1.3em; margin: 10px 0 0; font-size: 14px; }
+.bk-pre { white-space: pre-wrap; word-break: break-word; background: #1f1b28; color: #f1ecf8; padding: 12px 14px; border-radius: 10px; font: 12.5px/1.5 Consolas, 'Courier New', monospace; max-height: 320px; overflow: auto; }
+.bk-input:focus, .bk-btn:focus-visible, .bk-mini:focus-visible { outline: 2px solid var(--bk-accent); outline-offset: 2px; }

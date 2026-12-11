@@ -1,0 +1,7 @@
+Third-party parts of 3D Changing Room
+=====================================
+
+three.js 0.185.1 (3D engine, loaded from unpkg.com). MIT License. https://threejs.org
+Fonts: Bricolage Grotesque and JetBrains Mono via Google Fonts. SIL Open Font License 1.1.
+Garments, hats, shoes and bags are generated in the page from your photos; no third-party 3D models ship with it.
+The example products in products/ are simple drawings made for this package. Replace them with your own.

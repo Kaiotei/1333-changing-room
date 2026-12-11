@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Set up your changing room</title>
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <link rel="stylesheet" href="build-kit.css?v=1">
+</head>
+<body>
+<main class="bk-page">
+  <h1>Set up your changing room</h1>
+  <p>Put your product photos in this folder's <code>products</code> folder first. Then add each product below, list its photos as
+  <code>Colour | products/photo.png</code>, and download config.js. Upload config.js and the products folder with the changing room.</p>
+  <p>Each product gets your own Buy link: a Stripe Payment Link, or the product's page in your online shop. Card details never touch this page.</p>
+  <div id="builder"></div>
+</main>
+<script src="config.js"></script>
+<script src="build-kit.js?v=1"></script>
+<script src="setup.js?v=1"></script>
+</body>
+</html>

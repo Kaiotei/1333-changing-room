@@ -13,7 +13,7 @@
  *                0.52 crew, 0.66 tank, 0.72 bodycon.
  */
 
-import { Y, INCH, remapY, isBodyDerived } from './body.js?v=30';
+import { Y, INCH, remapY, isBodyDerived } from './body.js?v=1';
 
 const BASE = {
   waistY: Y.waist,
@@ -234,6 +234,7 @@ SPECS.joggers = {
    on `design`, because design is shared across garments - blue-crew alone
    covers the tee, the crop, the pants and the sweatshirt. */
 export function specKeyFor(rec) {
+  if (rec.blank && SPECS[rec.blank]) return rec.blank;   /* set by catalog.js from the product's kind */
   const n = (rec.name || '').toLowerCase();
   const slot = rec.slot;
 
@@ -281,21 +282,7 @@ export function specFor(rec) {
 
 /* Hand-authored corrections, keyed on the wardrobe record id. Kept out of the
    generated wardrobe.js so regenerating the catalog cannot clobber them. */
-export const SPEC_OVERRIDES = {
-  /* A BABY TEE ON A FULL TEE BLANK. specKeyFor routes on the NAME, and
-     "Pink Retro Angel Shirt" contains no word that says cropped or fitted, so
-     it falls to basicTee and hangs like a standard unisex tee. The blank is
-     actually `womens-micro-rib-raglan-baby-tee` - visible only in its image
-     path, which specKeyFor deliberately does not read.
-     Overridden by id rather than by widening the name regex, because the name
-     carries no signal to widen on and guessing one would catch other products.
-     Values: shorter hem, less ease, a little more waist shaping than a boxy
-     tee. NOT visually confirmed - report what to nudge. */
-  'pink-retro-angel-shirt': {
-    hemY: 0.02, easeX: 1.05, easeZ: 1.07, padX: 0.012, padZ: 0.011,
-    straight: 0.30, flareAmt: 0.02, sleeveLen: 0.18, cuffR: 0.098
-  }
-};
+export const SPEC_OVERRIDES = {};
 
 /* ------------------------------------------------------------- props ----- */
 
@@ -307,17 +294,18 @@ export const PROPS = {
      belongs near the brow at 1.47, which puts the crown apex level with the
      top of the head. Shoe scale: a foot on a 68in figure is about 10in, i.e.
      0.50 world, and the base geometry is 0.27 long. */
-  dadCap:      { glb: 'https://1333covenant.com/changingroom/models/dad-cap.glb',        kind: 'cap',    anchorY: 1.478, scale: 1.00, hides: [] },
-  youthCap:    { glb: 'https://1333covenant.com/changingroom/models/dad-cap.glb',        kind: 'cap',    anchorY: 1.480, scale: 0.92, hides: [] },
-  fivePanel:   { glb: 'https://1333covenant.com/changingroom/models/five-panel-cap.glb', kind: 'cap',    anchorY: 1.482, scale: 1.00, hides: [] },
-  bucket:      { glb: 'https://1333covenant.com/changingroom/models/bucket-hat.glb',     kind: 'bucket', anchorY: 1.452, scale: 1.00, hides: [] },
-  booney:      { glb: 'https://1333covenant.com/changingroom/models/booney-hat.glb',     kind: 'bucket', anchorY: 1.448, scale: 1.06, hides: [] },
-  highTop:     { glb: 'https://1333covenant.com/changingroom/models/high-top-shoe.glb',  kind: 'shoe',   anchorY: -1.60, scale: 1.75, hides: ['footL', 'footR'] },
-  tote:        { glb: 'https://1333covenant.com/changingroom/models/tote-bag.glb',       kind: 'bag',    anchorY: 0.62,  scale: 1.00, hides: [] },
-  crossbody:   { glb: 'https://1333covenant.com/changingroom/models/crossbody-bag.glb',  kind: 'bag',    anchorY: 0.58,  scale: 1.00, hides: [] }
+  dadCap:      { glb: 'models/dad-cap.glb',        kind: 'cap',    anchorY: 1.478, scale: 1.00, hides: [] },
+  youthCap:    { glb: 'models/dad-cap.glb',        kind: 'cap',    anchorY: 1.480, scale: 0.92, hides: [] },
+  fivePanel:   { glb: 'models/five-panel-cap.glb', kind: 'cap',    anchorY: 1.482, scale: 1.00, hides: [] },
+  bucket:      { glb: 'models/bucket-hat.glb',     kind: 'bucket', anchorY: 1.452, scale: 1.00, hides: [] },
+  booney:      { glb: 'models/booney-hat.glb',     kind: 'bucket', anchorY: 1.448, scale: 1.06, hides: [] },
+  highTop:     { glb: 'models/high-top-shoe.glb',  kind: 'shoe',   anchorY: -1.60, scale: 1.75, hides: ['footL', 'footR'] },
+  tote:        { glb: 'models/tote-bag.glb',       kind: 'bag',    anchorY: 0.62,  scale: 1.00, hides: [] },
+  crossbody:   { glb: 'models/crossbody-bag.glb',  kind: 'bag',    anchorY: 0.58,  scale: 1.00, hides: [] }
 };
 
 export function propKeyFor(rec) {
+  if (rec.prop && PROPS[rec.prop]) return rec.prop;     /* set by catalog.js from the product's kind */
   const n = (rec.name || '').toLowerCase();
   if (rec.slot === 'FEET') return 'highTop';
   if (rec.slot === 'CARRY') return /crossbody/.test(n) ? 'crossbody' : 'tote';

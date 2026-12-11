@@ -9,15 +9,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
 import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
 
-import { Y, buildMannequin, applyDerivedBody, remapY } from './body.js?v=30';
-import { buildGarment, buildPants, buildHood } from './garment.js?v=30';
-import { specFor, specKeyFor, PROPS, propKeyFor } from './specs.js?v=30';
-import { preparePrintAsset, torsoPatch, silhouettePatch } from './prints.js?v=30';
-import { buildGarmentAtlas, atlasTexture } from './atlas.js?v=30';
-import { darkStudioEnvironment, buildLights, makeFabricMaterial, createContactShadow, buildFloor } from './materials.js?v=30';
-import { buildProp, projectDecal, loadProp, tintTextured, applyWrappedTexture, applyTiledTexture } from './props.js?v=30';
-import { buildSlicer, deriveBody, prepareCover, applyCover, coverField } from './slicer.js?v=30';
-import * as MODELS from './models.js?v=30';
+import { Y, buildMannequin, applyDerivedBody, remapY } from './body.js?v=1';
+import { buildGarment, buildPants, buildHood } from './garment.js?v=1';
+import { specFor, specKeyFor, PROPS, propKeyFor } from './specs.js?v=1';
+import { preparePrintAsset, torsoPatch, silhouettePatch } from './prints.js?v=1';
+import { buildGarmentAtlas, atlasTexture } from './atlas.js?v=1';
+import { darkStudioEnvironment, buildLights, makeFabricMaterial, createContactShadow, buildFloor } from './materials.js?v=1';
+import { buildProp, projectDecal, loadProp, tintTextured, applyWrappedTexture, applyTiledTexture } from './props.js?v=1';
+import { buildSlicer, deriveBody, prepareCover, applyCover, coverField } from './slicer.js?v=1';
+import * as MODELS from './models.js?v=1';
+import { buildStudioProps } from './studio.js?v=1';
 
 const SLOTS = ['HEAD', 'TOP', 'DRESS', 'BOTTOM', 'FEET', 'CARRY'];
 const SLOT_LABELS = {
@@ -66,7 +67,9 @@ scene.background = new THREE.Color(0x0d0d0e);
    floor against an unlit background still leaves a visible horizon. Fog set to
    the background colour dissolves it. Near is past the figure, so the garment
    itself is never fogged. */
-scene.fog = new THREE.Fog(0x0d0d0e, 9, 19);
+/* Oct 15 2026: with the cyclorama there is no horizon left to hide, so the fog
+   only softens the far wall a little. Near stays past the figure. */
+scene.fog = new THREE.Fog(0x0d0d0e, 16, 34);
 scene.environment = darkStudioEnvironment(renderer);
 scene.environmentIntensity = 1.0;
 
@@ -79,48 +82,51 @@ const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.rotateSpeed = 0.62;
-/* CAMERA FREEDOM, Aug 17 2026, on the owner's report: zoomed in, the view was
-   pinned to the chest with no way to reach the head.
+/* CAMERA, Oct 15 2026, owner's pick of the three-interaction pattern: the pivot
+   is LOCKED to the figure's centre. Pan is off and every scripted move ends with
+   the target back on CENTER. Picking a slot swings the camera round the centre
+   towards that slot (flyToSlot) instead of re-targeting it. This replaces the
+   Aug 17 free-pan setup. The Aug 17 polar range is kept.
  *
- * Two separate limits were doing that and both had to go:
- *   - enablePan was false, so there was no way to slide the target up or down
- *     the figure at all. It is on now, with screenSpacePanning so a drag moves
- *     the view straight up rather than along the camera's own tilted plane,
- *     which is what makes "scroll up to the head" behave the way it reads.
- *   - the polar range was PI*0.22 to PI*0.56, a 61-degree window that could
- *     not look down at the shoes or up from below the chin. Widened to
- *     PI*0.06 - PI*0.88, which is nearly the full sphere while still stopping
- *     short of the poles, where OrbitControls gimbal-flips.
- *
- * The target is still the figure, so this stays "bound to the model" - panning
- * moves what you are looking AT up and down the body rather than flying free
- * of it, and panning is clamped below so it cannot wander off into empty
- * space. minDistance drops to 1.4 so a close look at the head or a shoe is
- * actually possible now that the view can get there. */
-controls.enablePan = true;
-controls.screenSpacePanning = true;
-controls.panSpeed = 0.8;
+ * Nothing moves uninvited: auto-rotate is a user toggle (Spin), default off,
+ * and only turns after 10s with no input. A drag cancels any flight, and
+ * prefers-reduced-motion makes flights instant. */
+const CENTER = new THREE.Vector3(0, 0.02, 0);
+controls.enablePan = false;
 controls.minPolarAngle = Math.PI * 0.06;
 controls.maxPolarAngle = Math.PI * 0.88;
-controls.minDistance = 1.4;
+controls.minDistance = 2.6;
 controls.maxDistance = 10.0;
 controls.zoomSpeed = 0.7;
-controls.target.set(0, 0.02, 0);
-controls.autoRotate = true;
+controls.target.copy(CENTER);
+controls.autoRotate = false;
 controls.autoRotateSpeed = 0.55;
 controls.update();
-controls.addEventListener('start', () => { controls.autoRotate = false; });
-/* Keeps panning BOUND TO THE MODEL, as asked: the target may travel from the
-   floor to just above the head and no further, and never sideways off the
-   figure. Without this, pan is unlimited and the figure can be pushed out of
-   frame entirely, which is the usual reason pan gets disabled in viewers like
-   this one in the first place. */
-controls.addEventListener('change', () => {
-  const t = controls.target;
-  t.y = Math.min(Math.max(t.y, Y.ground), Y.headtop + 0.15);
-  t.x = Math.min(Math.max(t.x, -0.6), 0.6);
-  t.z = Math.min(Math.max(t.z, -0.6), 0.6);
-});
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lastInput = performance.now();
+const markInput = () => { lastInput = performance.now(); };
+['pointerdown', 'wheel', 'keydown'].forEach((t) => window.addEventListener(t, markInput, { passive: true }));
+
+let fl = null;
+const flight = {
+  cancel() { fl = null; },
+  fly(p, tg, dur = 0.9) {
+    fl = { s: 0, d: reducedMotion ? 0.001 : dur, p0: camera.position.clone(), p1: p.clone(), t0: controls.target.clone(), t1: tg.clone() };
+  },
+  update(dt) {
+    if (!fl) return;
+    fl.s = Math.min(1, fl.s + dt / fl.d);
+    const e = fl.s < 0.5 ? 4 * fl.s ** 3 : 1 - (-2 * fl.s + 2) ** 3 / 2;   /* easeInOutCubic */
+    camera.position.lerpVectors(fl.p0, fl.p1, e);
+    controls.target.lerpVectors(fl.t0, fl.t1, e);
+    if (fl.s >= 1) fl = null;
+  },
+};
+controls.addEventListener('start', () => { flight.cancel(); markInput(); });
+
+let spinOn = false;
+try { spinOn = localStorage.getItem('cr_spin') === '1'; } catch (e) { /* storage blocked */ }
 
 buildLights(scene);
 
@@ -130,6 +136,7 @@ scene.add(rig);
 const floor = buildFloor();
 floor.position.y = Y.ground;
 scene.add(floor);
+scene.add(buildStudioProps(Y.ground));   /* angelic / cyberpunk set, see cr/studio.js */
 
 /* The procedural mannequin is the DEFAULT figure (Aug 10 2026, at the owner's
    instruction). The supplied HD scans were A-posed by script twice and both
@@ -644,7 +651,8 @@ function applyExclusivity(changed) {
 /* ================================================================ UI ===== */
 
 const el = (id) => document.getElementById(id);
-const railEl = el('rail');
+const railEl = el('railList');   /* inner list; #rail is the glass panel around it */
+const recEl = el('rec');
 const nameEl = el('recName');
 const priceEl = el('recPrice');
 const metaEl = el('recMeta');
@@ -654,16 +662,186 @@ const counterEl = el('counter');
 const slotLabelEl = el('slotLabel');
 
 function renderRail() {
-  railEl.innerHTML = '';
+  railEl.querySelectorAll('.slot').forEach((b) => b.remove());   /* keeps .rail-bar */
   SLOTS.forEach((s) => {
     const b = document.createElement('button');
     b.className = 'slot';
     b.dataset.slot = s;
     b.innerHTML = '<span class="slot-k">' + SLOT_LABELS[s] + '</span><span class="slot-v"></span>';
-    b.addEventListener('click', () => { currentSlot = s; refreshUI(); });
+    b.addEventListener('click', () => selectSlot(s));
     railEl.appendChild(b);
   });
 }
+
+function selectSlot(s) {
+  currentSlot = s;
+  refreshUI();
+  flyToSlot(s);
+}
+
+/* ------------------------------------------- slot boxes, flights, picking -- */
+
+/* Each slot's world box, measured from its own built geometry whenever the
+   wardrobe changes (same moment the shadow re-bakes), never hand-typed. Uses
+   geometry bounding boxes, so it is cheap. */
+const slotBox = {};
+SLOTS.forEach((s) => { slotBox[s] = new THREE.Box3(); });
+const bodyBox = new THREE.Box3();
+
+function measureSlots() {
+  SLOTS.forEach((s) => {
+    if (recFor(s) && groups[s].children.length) slotBox[s].setFromObject(groups[s]);
+    else slotBox[s].makeEmpty();
+  });
+  bodyBox.setFromObject(mannequin.group);
+}
+
+/* Where an empty slot sits, read from the live landmark table. */
+function slotFallbackY(s) {
+  if (s === 'HEAD') return (Y.neckbase + Y.headtop) / 2;
+  if (s === 'TOP') return (Y.waist + Y.shoulder) / 2;
+  if (s === 'DRESS') return (Y.knee + Y.shoulder) / 2;
+  if (s === 'BOTTOM') return (Y.ankle + Y.hip) / 2;
+  if (s === 'FEET') return Y.ankle;
+  return Y.hip;
+}
+
+/* Swing round the centre to the slot's side, rise towards its height, and
+   back off far enough that the whole slot fits (visible half-height is
+   d * tan(17deg) = .306d; .27 leaves a margin). Target stays CENTER. */
+function flyToSlot(s) {
+  const b = slotBox[s];
+  const c = b.isEmpty() ? new THREE.Vector3(0, slotFallbackY(s), 0) : b.getCenter(new THREE.Vector3());
+  const hh = b.isEmpty() ? 0.3 : (b.max.y - b.min.y) / 2;
+  const cur = camera.position.clone().sub(CENTER).setY(0).normalize();
+  const out = new THREE.Vector3(c.x - CENTER.x, 0, c.z - CENTER.z);
+  const dir = out.lengthSq() > 0.0025
+    ? cur.multiplyScalar(0.35).add(out.normalize().multiplyScalar(0.65)).normalize()
+    : cur;
+  const dy = c.y - CENTER.y;
+  const d = THREE.MathUtils.clamp((Math.abs(dy) + hh) / 0.27, 3.4, 7.4);
+  const rise = dy * 0.55;
+  const horiz = Math.sqrt(d * d - rise * rise);
+  flight.fly(CENTER.clone().addScaledVector(dir, horiz).setY(CENTER.y + rise), CENTER);
+}
+
+/* Tap the figure to pick what is there. A pick is a pointer that moved under
+   8px and was held under 400ms, so a drag is never mistaken for one. Rays test
+   the measured boxes, never the meshes. Overlapping boxes resolve to the
+   smallest, so a shoe beats the trouser leg it sits in and a bag beats the top. */
+const ray = new THREE.Raycaster();
+const ndc = new THREE.Vector2();
+const hitP = new THREE.Vector3();
+let down = null;
+
+function pickSlot(r) {
+  let best = null, bestVol = Infinity;
+  SLOTS.forEach((s) => {
+    const b = slotBox[s];
+    if (b.isEmpty() || !r.intersectBox(b, hitP)) return;
+    const v = (b.max.x - b.min.x) * (b.max.y - b.min.y) * (b.max.z - b.min.z);
+    if (v < bestVol) { bestVol = v; best = s; }
+  });
+  if (best) return best;
+  if (bodyBox.isEmpty() || !r.intersectBox(bodyBox, hitP)) return null;
+  const y = hitP.y;
+  let s = y > Y.neckbase ? 'HEAD' : y > Y.waist ? 'TOP' : y > Y.ankle ? 'BOTTOM' : 'FEET';
+  if ((s === 'TOP' || s === 'BOTTOM') && recFor('DRESS')) s = 'DRESS';
+  return s;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  down = e.isPrimary ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!down || !e.isPrimary) { down = null; return; }
+  const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+  const held = performance.now() - down.t;
+  down = null;
+  if (moved >= 8 || held >= 400) return;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const s = pickSlot(ray.ray);
+  if (s) selectSlot(s);
+});
+
+/* ------------------------------------------------------------- markers --- */
+
+/* A small diamond on each worn piece. One tap shows its name, a second opens
+   it. "Labels" in the stage shows every name and makes one tap open. Positioned
+   with the `translate` property against the stage, not the window, which is why
+   this does not use worldkit/labels.js (that one maps to innerWidth/innerHeight). */
+const marksEl = document.getElementById('marks');
+const marks = {};
+let labelsOn = /[?&]labels=1\b/.test(location.search);
+try { if (localStorage.getItem('cr_labels') === '1') labelsOn = true; } catch (e) { /* storage blocked */ }
+document.body.classList.toggle('labels-on', labelsOn);
+
+SLOTS.forEach((s) => {
+  const m = document.createElement('div');
+  m.className = 'wl';
+  m.hidden = true;
+  const b = document.createElement('b');
+  m.appendChild(b);
+  m.addEventListener('click', () => {
+    if (labelsOn || m.classList.contains('open')) {
+      m.classList.remove('open');
+      selectSlot(s);
+    } else {
+      SLOTS.forEach((o) => marks[o].el.classList.remove('open'));
+      m.classList.add('open');
+    }
+  });
+  marksEl.appendChild(m);
+  marks[s] = { el: m, b, x: NaN, y: NaN };
+});
+
+function syncMarks() {
+  SLOTS.forEach((s) => {
+    const r = recFor(s);
+    marks[s].b.textContent = r ? r.name : '';
+    marks[s].el.classList.toggle('cur', s === currentSlot);
+    if (!r) marks[s].el.hidden = true;
+  });
+}
+
+const markP = new THREE.Vector3();
+function updateMarks() {
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  SLOTS.forEach((s) => {
+    const M = marks[s], b = slotBox[s];
+    if (!recFor(s) || b.isEmpty()) { M.el.hidden = true; return; }
+    b.getCenter(markP).project(camera);
+    if (markP.z > 1 || markP.z < -1) { M.el.hidden = true; return; }
+    M.el.hidden = false;
+    const x = Math.round((markP.x * 0.5 + 0.5) * W - 10.5);
+    const y = Math.round((0.5 - markP.y * 0.5) * H - 10.5);
+    if (x !== M.x || y !== M.y) { M.x = x; M.y = y; M.el.style.translate = x + 'px ' + y + 'px'; }
+  });
+}
+
+/* --------------------------------------------------------- view toggles --- */
+
+function markToggles() {
+  el('btnSpin').classList.toggle('on', spinOn);
+  el('btnSpin').setAttribute('aria-pressed', String(spinOn));
+  el('btnLabels').classList.toggle('on', labelsOn);
+  el('btnLabels').setAttribute('aria-pressed', String(labelsOn));
+}
+el('btnSpin').addEventListener('click', () => {
+  spinOn = !spinOn;
+  try { localStorage.setItem('cr_spin', spinOn ? '1' : '0'); } catch (e) { /* storage blocked */ }
+  markToggles();
+});
+el('btnLabels').addEventListener('click', () => {
+  labelsOn = !labelsOn;
+  try { localStorage.setItem('cr_labels', labelsOn ? '1' : '0'); } catch (e) { /* storage blocked */ }
+  document.body.classList.toggle('labels-on', labelsOn);
+  SLOTS.forEach((o) => marks[o].el.classList.remove('open'));
+  markToggles();
+});
+markToggles();
 
 function refreshRail() {
   railEl.querySelectorAll('.slot').forEach((b) => {
@@ -673,12 +851,74 @@ function refreshRail() {
     b.classList.toggle('filled', !!r);
     b.querySelector('.slot-v').textContent = r ? r.name : 'none';
   });
+  placeRailBar();
 }
+
+/* One indicator bar that slides to the active slot. CSS picks which pair it
+   uses: top/height on the side rail, left/width on the phone strip. */
+function placeRailBar() {
+  const on = railEl.querySelector('.slot.on'), bar = railEl.querySelector('.rail-bar');
+  if (!on || !bar) return;
+  bar.style.setProperty('--bt', on.offsetTop + 'px');
+  bar.style.setProperty('--bh', on.offsetHeight + 'px');
+  bar.style.setProperty('--bl', on.offsetLeft + 'px');
+  bar.style.setProperty('--bw', on.offsetWidth + 'px');
+  if (railEl.scrollWidth > railEl.clientWidth) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+/* Restart a one-shot animation class: remove, force reflow, add back. */
+function replay(node, cls) {
+  node.classList.remove(cls);
+  void node.offsetWidth;
+  node.classList.add(cls);
+}
+let lastRecId = null;
+
+/* Two-tap destructive action: the first tap arms (red, "Tap again to ..."),
+   which clears itself after 4s; the second acts. No confirm(). */
+function armable(btn, verb, act) {
+  const base = btn.getAttribute('aria-label');
+  let t = 0;
+  const disarm = () => {
+    clearTimeout(t);
+    btn.classList.remove('armed');
+    btn.title = base;
+    btn.setAttribute('aria-label', base);
+  };
+  btn.addEventListener('click', () => {
+    if (btn.classList.contains('armed')) { disarm(); act(); return; }
+    btn.classList.add('armed');
+    btn.title = 'Tap again to ' + verb;
+    btn.setAttribute('aria-label', btn.title);
+    t = setTimeout(disarm, 4000);
+  });
+}
+
+function setFold(min) {
+  recEl.classList.toggle('min', min);
+  const b = el('btnFold');
+  const L = min ? 'Expand panel' : 'Collapse panel';
+  b.title = L;
+  b.setAttribute('aria-label', L);
+  b.setAttribute('aria-expanded', String(!min));
+  b.querySelector('use').setAttribute('href', min ? '#i-plus' : '#i-min');
+}
+el('btnFold').addEventListener('click', () => setFold(!recEl.classList.contains('min')));
+el('recHead').addEventListener('click', () => { if (recEl.classList.contains('min')) setFold(false); });
 
 function refreshUI() {
   refreshRail();
+  syncMarks();
   const rec = recFor(currentSlot);
   const n = BY_SLOT[currentSlot].length;
+
+  const recKey = currentSlot + ':' + (rec ? rec.id : '');
+  if (recKey !== lastRecId) {
+    lastRecId = recKey;
+    replay(el('recHead'), 'in');
+    replay(el('recBody'), 'in');
+  }
+  el('btnRemove').hidden = !rec;
 
   slotLabelEl.textContent = SLOT_LABELS[currentSlot];
   counterEl.textContent = (state[currentSlot] + 1) + ' / ' + n;
@@ -701,6 +941,8 @@ function refreshUI() {
   el('actions').hidden = false;
   el('btnCard').href = rec.card || '#';
   el('btnCrypto').href = rec.crypto || '#';
+  el('btnCard').hidden = !rec.card;     /* each product's own Buy link from config.js */
+  el('btnCrypto').hidden = !rec.crypto;
 
   const cols = coloursFor(rec);
   el('colourRow').hidden = cols.length === 0;
@@ -721,7 +963,7 @@ function refreshUI() {
 
   const isShoe = rec.slot === 'FEET';
   el('sizeRow').hidden = isShoe;
-  el('btnAdd').hidden = isShoe;
+  el('btnAdd').hidden = isShoe || !window.Cart;
   if (!isShoe && sizeEl.dataset.for !== rec.id) {
     const opts = sizesFor(rec);
     /* A ONE-OPTION SIZE LIST IS NOT A CHOICE. Hats are SIZES.hat = ['One Size'],
@@ -782,7 +1024,7 @@ function cartItem(e) {
 }
 function addToCart(items) {
   if (!window.Cart || !window.Cart.addItem) {
-    alert('Cart is not available on this page. Use the Card or Crypto buttons.');
+    flash('Use the Buy button on each piece.');
     return false;
   }
   items.forEach((i) => window.Cart.addItem(cartItem(i)));
@@ -812,7 +1054,7 @@ el('btnAdd').addEventListener('click', () => {
   }
   if (colourMissing(currentSlot, rec)) { flagColour(); return; }
   sizePick[currentSlot] = sizeEl.value;
-  addToCart([{ slot: currentSlot, rec, size: sizeEl.value, color: colourPick[currentSlot] || '' }]);
+  if (addToCart([{ slot: currentSlot, rec, size: sizeEl.value, color: colourPick[currentSlot] || '' }])) replay(recEl, 'flash');
 });
 
 sizeEl.addEventListener('change', () => {
@@ -820,7 +1062,7 @@ sizeEl.addEventListener('change', () => {
   sizeEl.classList.remove('need');
 });
 
-el('btnRemove').addEventListener('click', () => {
+armable(el('btnRemove'), 'take it off', () => {
   state[currentSlot] = -1;
   delete colourPick[currentSlot];
   delete sizePick[currentSlot];
@@ -838,7 +1080,7 @@ el('btnWearAll').addEventListener('click', () => {
   if (!items.length) { flash('Nothing on yet'); return; }
   if (missing.length) { flash('Pick a size for: ' + missing.map((i) => i.rec.name).join(', ')); return; }
   if (noColour.length) { flash('Pick a colour for: ' + noColour.map((i) => i.rec.name).join(', ')); return; }
-  if (addToCart(items)) flash('Added ' + items.length + ' pieces');
+  if (addToCart(items)) { flash('Added ' + items.length + ' pieces'); replay(el('foot'), 'flash'); }
 });
 
 el('btnCart').addEventListener('click', () => { if (window.Cart) window.Cart.openCart(); });
@@ -883,7 +1125,7 @@ el('btnPhoto').addEventListener('click', () => {
 
   x.fillStyle = '#e8e4dc';
   x.font = '600 34px "Bricolage Grotesque", system-ui, sans-serif';
-  x.fillText('Changing Room', 60, 66);
+  x.fillText(String((window.CHANGINGROOM_CONFIG || {}).shop || 'Changing Room').slice(0, 40), 60, 66);
 
   let y = 90 + dh + 66;
   x.font = '500 15px "JetBrains Mono", monospace';
@@ -899,7 +1141,7 @@ el('btnPhoto').addEventListener('click', () => {
     y += 34;
   });
   x.fillStyle = '#8a867e';
-  x.fillText('1333covenant.com', 60, H - 44);
+  x.fillText(String((window.CHANGINGROOM_CONFIG || {}).site || location.host).slice(0, 60), 60, H - 44);
   x.fillStyle = '#c8ff2f';
   x.textAlign = 'right';
   x.font = '600 22px "JetBrains Mono", monospace';
@@ -911,12 +1153,12 @@ el('btnPhoto').addEventListener('click', () => {
   catch (e) { flash('Photo needs the page served over http'); return; }
   const a = document.createElement('a');
   a.href = url;
-  a.download = '1333-changing-room.png';
+  a.download = 'changing-room.png';
   a.click();
   flash('Saved');
 });
 
-el('btnReset').addEventListener('click', () => {
+armable(el('btnReset'), 'reset the outfit', () => {
   SLOTS.forEach((s) => {
     state[s] = -1;
     groups[s].userData.spec = null;
@@ -948,8 +1190,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') { cycle(1); e.preventDefault(); }
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
     const i = SLOTS.indexOf(currentSlot);
-    currentSlot = SLOTS[(i + (e.key === 'ArrowUp' ? -1 : 1) + SLOTS.length) % SLOTS.length];
-    refreshUI();
+    selectSlot(SLOTS[(i + (e.key === 'ArrowUp' ? -1 : 1) + SLOTS.length) % SLOTS.length]);
     e.preventDefault();
   }
 });
@@ -960,9 +1201,55 @@ function resize() {
   const w = stageEl.clientWidth || 800, h = stageEl.clientHeight || 600;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  frameView();
 }
 window.addEventListener('resize', resize);
+
+/* The canvas fills the page and the panels float over it, so the figure is
+   framed in the GAP the panels leave: setViewOffset shifts the image centre
+   there, and zoom scales the figure to the gap's height (which reproduces the
+   old framing, when the canvas was only the stage cell). Projection, picking
+   and markers all read the same projection matrix, so they stay in step. */
+let recRect = null;
+function frameView() {
+  const w = innerWidth, h = innerHeight;
+  const head = el('head').getBoundingClientRect(), foot = el('foot').getBoundingClientRect();
+  const rail = el('rail').getBoundingClientRect(), rec = recEl.getBoundingClientRect();
+  let L = 0, R = w, T = head.bottom, B = foot.top;
+  if (rail.width < w * 0.5) L = rail.right; else T = Math.max(T, rail.bottom);
+  if (rec.width < w * 0.5) R = rec.left; else B = Math.min(B, rec.top);
+  recRect = rec;
+  camera.zoom = THREE.MathUtils.clamp(Math.max(80, B - T) / h, 0.4, 1);
+  camera.setViewOffset(w, h, w / 2 - (L + R) / 2, h / 2 - (T + B) / 2, w, h);
+  camera.updateProjectionMatrix();
+  placeRailBar();
+}
+const hudRO = new ResizeObserver(() => frameView());
+['head', 'foot', 'rail', 'rec'].forEach((id) => hudRO.observe(el(id)));
+
+/* Leader line from the selected piece to its panel (three-interaction skill).
+   Uses the panel rect cached by frameView, so the frame loop never reads layout. */
+const leaderEl = el('leaderLine');
+let leaderPts = '';
+function updateLeader() {
+  const b = slotBox[currentSlot];
+  let pts = '';
+  if (recRect && recFor(currentSlot) && !b.isEmpty() && !recEl.classList.contains('min')) {
+    b.getCenter(markP).project(camera);
+    if (markP.z > -1 && markP.z < 1) {
+      const px = (markP.x * 0.5 + 0.5) * innerWidth, py = (0.5 - markP.y * 0.5) * innerHeight;
+      const r = recRect;
+      if (!(px > r.left && px < r.right && py > r.top && py < r.bottom)) {
+        let tx, ty, ex, ey;
+        if (px < r.left) { tx = r.left; ty = r.top + 34; ex = tx - 24; ey = ty; }
+        else if (px > r.right) { tx = r.right; ty = r.top + 34; ex = tx + 24; ey = ty; }
+        else { tx = THREE.MathUtils.clamp(px, r.left + 24, r.right - 24); ty = r.top; ex = tx; ey = ty - 24; }
+        pts = [[px, py], [ex, ey], [tx, ty]].map((q) => Math.round(q[0]) + ',' + Math.round(q[1])).join(' ');
+      }
+    }
+  }
+  if (pts !== leaderPts) { leaderPts = pts; leaderEl.setAttribute('points', pts); }
+}
 
 function initFromURL() {
   const q = new URLSearchParams(location.search);
@@ -993,9 +1280,21 @@ function initFromURL() {
   }
 }
 
+let lastT = performance.now();
 renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  const dt = Math.min(0.1, (now - lastT) / 1000);
+  lastT = now;
+  flight.update(dt);
+  controls.autoRotate = spinOn && !fl && now - lastInput > 10000;
+  /* Never below the cyclorama floor: the widest polar angle that keeps the
+     camera 0.15 above the ground at its current distance. */
+  const dist = camera.position.distanceTo(CENTER);
+  controls.maxPolarAngle = Math.min(Math.PI * 0.88,
+    Math.PI / 2 + Math.asin(Math.min(1, (CENTER.y - Y.ground - 0.15) / dist)));
   controls.update();
   if (shadowDirty) {
+    measureSlots();
     mannequin.group.visible = true;
     shadow.plane.visible = false;
     shadow.update(scene);
@@ -1003,6 +1302,8 @@ renderer.setAnimationLoop(() => {
     shadowDirty = false;
   }
   renderer.render(scene, camera);
+  updateMarks();
+  updateLeader();
 });
 
 renderRail();

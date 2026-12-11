@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Start here | 3D Changing Room</title>
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'">
+<style>
+  :root { --bg: #14121a; --panel: #1f1b28; --line: rgba(255, 255, 255, 0.14); --text: #ffffff; --dim: #d2cbe0; --acc: #c4a8e8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0 16px; background: var(--bg); color: var(--text); font: 16px/1.65 'Segoe UI', Arial, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 0 64px; }
+  h1 { font-size: 34px; line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 22px; margin: 44px 0 10px; padding-top: 20px; border-top: 1px solid var(--line); }
+  h3 { font-size: 17px; margin: 22px 0 6px; color: var(--acc); }
+  p, li { color: var(--dim); }
+  b { color: var(--text); }
+  a { color: var(--acc); }
+  ol, ul { padding-left: 22px; }
+  li { margin-bottom: 6px; }
+  .lead { font-size: 18px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; margin: 18px 0; }
+  code { font: 14px Consolas, 'Courier New', monospace; background: rgba(255, 255, 255, 0.08); padding: 1px 6px; border-radius: 5px; color: var(--text); }
+  img { width: 72px; height: 72px; border-radius: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icon-192.png" alt="">
+  <h1>3D Changing Room: start here</h1>
+  <p class="lead">3D Changing Room lets shoppers dress a 3D figure in your clothing before they buy: each garment is built in 3D from your own product photo, with your sizes and colours, and every piece has its own Buy button that goes to your checkout. You make it yours with <b>setup.html</b>: fill in the form and it makes a <code>config.js</code> file that you upload with the app.</p>
+
+  <div class="box"><p><b>This app is made to be seen.</b> It shows what you choose to publish, to anyone with the address, so keep private details out of it. Nothing else about you is stored.</p></div>
+
+  <h2>1. Try it</h2>
+  <p>Open <b>index.html</b> from wherever your app is hosted, or use the copy we set up for you. To change anything later, open <b>setup.html</b> again, download the new <code>config.js</code> and upload it in place of the old one.</p>
+
+  <h2>2. Put it online for free</h2>
+  <p>A temporary address lets you use it from any device in a few minutes. Any one of these works:</p>
+  <h3>Netlify Drop (easiest)</h3>
+  <ol>
+    <li>Go to <a href="https://app.netlify.com/drop" rel="noopener">app.netlify.com/drop</a>.</li>
+    <li>Drag this whole folder onto the page.</li>
+    <li>You get an address like <code>something.netlify.app</code>. Create a free account to keep it.</li>
+  </ol>
+  <h3>Cloudflare Pages</h3>
+  <ol>
+    <li>Make a free account at <a href="https://pages.cloudflare.com" rel="noopener">pages.cloudflare.com</a>.</li>
+    <li>Create a project, choose <b>Direct upload</b>, and upload this folder.</li>
+    <li>You get an address like <code>yourname.pages.dev</code>.</li>
+  </ol>
+  <h3>Neocities</h3>
+  <ol>
+    <li>Make an account at <a href="https://neocities.org" rel="noopener">neocities.org</a>.</li>
+    <li>Upload the files in this folder, keeping any folders inside it as folders.</li>
+    <li>Your address is <code>yourname.neocities.org</code>.</li>
+  </ol>
+
+  <h2>3. Use your own web address</h2>
+  <ol>
+    <li>Buy a domain (your own address, like <code>yourname.com</code>) from a registrar such as Cloudflare, Namecheap or Porkbun. Most cost $10 to $15 a year.</li>
+    <li>In your host's settings, find <b>Domains</b> or <b>Custom domain</b> and add it.</li>
+    <li>Follow the host's instructions to point the domain at it. Usually that means copying one or two records into the registrar's DNS page.</li>
+    <li>The padlock (HTTPS) turns on by itself within a few minutes to a few hours.</li>
+  </ol>
+  <p>Stuck? This is part of your setup help. Contact us and we'll do it with you.</p>
+
+  <h2>Where your information lives</h2>
+  <ul>
+    <li>Your content lives in the app's files, the ones you put online. Anyone with the address can see it.</li>
+    <li>Your setup choices are saved in your browser, so making changes is easiest from the same computer.</li>
+  </ul>
+  <h3>What the app talks to</h3>
+  <ul>
+    <li><b>unpkg.com</b> serves the three.js 3D engine, fixed to version 0.185.1.</li>
+    <li><b>Google Fonts</b> for the lettering (Bricolage Grotesque and JetBrains Mono).</li>
+    <li>Buy buttons open the checkout links you add (Stripe, your online shop...). Payments happen there, never on this page.</li>
+  </ul>
+  <p>There are no ads and no tracking.</p>
+
+  <h2>Getting help</h2>
+  <p>This is a free download and comes without support. Want it set up for you? Request setup at <a href="https://1333covenant.com/tdr/" rel="noopener">1333covenant.com/tdr</a>.</p>
+</main>
+</body>
+</html>

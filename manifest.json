@@ -1,0 +1,24 @@
+{
+  "name": "3D Changing Room",
+  "short_name": "Changing Room",
+  "description": "3D Changing Room lets shoppers dress a 3D figure in your clothing before they buy: each garment is built in 3D from your own product photo, with your sizes and colours, and every piece has its own Buy button that goes to your checkout.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0d0d0e",
+  "theme_color": "#0d0d0e",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

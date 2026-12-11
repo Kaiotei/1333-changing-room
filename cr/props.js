@@ -14,11 +14,11 @@
 
 import * as THREE from 'three';
 import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
-import { Y, ARM, POSE } from './body.js?v=30';
-import { makePropMaterial } from './materials.js?v=30';
-import { ingest } from './ingest.js?v=30';
-import { buildSlicer, decalProxy } from './slicer.js?v=30';
-import * as MODELS from './models.js?v=30';
+import { Y, ARM, POSE } from './body.js?v=1';
+import { makePropMaterial } from './materials.js?v=1';
+import { ingest } from './ingest.js?v=1';
+import { buildSlicer, decalProxy } from './slicer.js?v=1';
+import * as MODELS from './models.js?v=1';
 
 const glbCache = new Map();
 
@@ -387,7 +387,7 @@ function place(obj, spec, group, mat, printCanvas) {
   group.add(obj);
 
   if (printCanvas && (spec.kind === 'cap' || spec.kind === 'bucket')) {
-    addLogoDecal(obj, mat, printCanvas, spec);
+    projectDecal(group, obj, printCanvas, MODELS.DECAL[spec.kind === 'bucket' ? 'bucket' : 'cap']);
   }
 }
 

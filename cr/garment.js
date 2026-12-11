@@ -13,7 +13,7 @@
  */
 
 import * as THREE from 'three';
-import { Y, ARM, ringPoint, bodyRingAt, bodyRingForGarment } from './body.js?v=30';
+import { Y, ARM, ringPoint, bodyRingAt, bodyRingForGarment } from './body.js?v=1';
 
 const TAU = Math.PI * 2;
 const HALF_PI = Math.PI / 2;
